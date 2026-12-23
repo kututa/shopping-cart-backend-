@@ -51,8 +51,72 @@ const getOrderDetails = async (req, res, next) => {
     }
 };
 
+// GET /api/admin/customers
+const getAllCustomers = async (req, res, next) => {
+    try {
+        const page = Number(req.query.page) || 1;
+        const limit = Number(req.query.limit) || 10;
+        const search = (req.query.search || '').trim();
+
+        const result = await adminService.getAllCustomers(
+            page,
+            limit,
+            search
+        );
+
+        res.status(200).json({
+            success: true,
+            data: result.customers,
+            pagination: result.pagination
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// GET /api/admin/customers/:id
+const getCustomerDetails = async (req, res, next) => {
+    try {
+        const customer = await adminService.getCustomerDetails(
+            req.params.id
+        );
+
+        res.status(200).json({
+            success: true,
+            data: customer
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// GET /api/admin/customers/:id/orders
+const getCustomerOrders = async (req, res, next) => {
+    try {
+        const page = Number(req.query.page) || 1;
+        const limit = Number(req.query.limit) || 10;
+
+        const result = await adminService.getCustomerOrders(
+            Number(req.params.id),
+            page,
+            limit
+        );
+
+        res.status(200).json({
+            success: true,
+            data: result.orders,
+            pagination: result.pagination
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
     getDashboard,
     getAllOrders,
-    getOrderDetails
+    getOrderDetails,
+    getAllCustomers,
+    getCustomerDetails,
+    getCustomerOrders
 };

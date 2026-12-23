@@ -71,8 +71,96 @@ const getOrderDetails = async (orderId) => {
     };
 };
 
+// Get customers with pagination and search.
+const getAllCustomers = async (page = 1, limit = 10, search = '') => {
+    if (!Number.isInteger(page) || page < 1) {
+        throw createError('Page must be a positive integer', 400);
+    }
+
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw createError('Limit must be between 1 and 100', 400);
+    }
+
+    const offset = (page - 1) * limit;
+
+    const [customers, totalItems] = await Promise.all([
+        adminRepository.getAllCustomers(limit, offset, search),
+        adminRepository.countAllCustomers(search)
+    ]);
+
+    const totalPages = Math.ceil(totalItems / limit);
+
+    return {
+        customers,
+        pagination: {
+            currentPage: page,
+            limit,
+            totalItems,
+            totalPages,
+            hasNextPage: page < totalPages,
+            hasPreviousPage: page > 1
+        }
+    };
+};
+
+// Get one customer's details.
+const getCustomerDetails = async (customerId) => {
+    const customer = await adminRepository.findAdminCustomerById(customerId);
+
+    if (!customer) {
+        throw createError('Customer not found', 404);
+    }
+
+    return customer;
+};
+
+// Get a customer's order history.
+const getCustomerOrders = async (
+    customerId,
+    page = 1,
+    limit = 10
+) => {
+    if (!Number.isInteger(page) || page < 1) {
+        throw createError('Page must be a positive integer', 400);
+    }
+
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw createError('Limit must be between 1 and 100', 400);
+    }
+
+    const customer = await adminRepository.findAdminCustomerById(customerId);
+
+    if (!customer) {
+        throw createError('Customer not found', 404);
+    }
+
+    const offset = (page - 1) * limit;
+
+    const [orders, totalItems] = await Promise.all([
+        adminRepository.getCustomerOrders(customerId, limit, offset),
+        adminRepository.countCustomerOrders(customerId)
+    ]);
+
+    const totalPages = Math.ceil(totalItems / limit);
+
+    return {
+        orders,
+        pagination: {
+            currentPage: page,
+            limit,
+            totalItems,
+            totalPages,
+            hasNextPage: page < totalPages,
+            hasPreviousPage: page > 1
+        }
+    };
+};
+
 module.exports = {
     getDashboardData,
     getAllOrders,
-    getOrderDetails
+    getOrderDetails,
+    getAllCustomers,
+    getCustomerDetails,
+    getCustomerOrders
 };

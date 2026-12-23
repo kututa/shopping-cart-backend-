@@ -1,4 +1,5 @@
 const express = require('express');
+const { param, query } = require('express-validator');
 
 const adminController = require('../controllers/adminController');
 const authenticate = require('../middleware/authMiddleware');
@@ -32,6 +33,44 @@ router.get(
     orderIdValidator,
     validateMiddleware,
     adminController.getOrderDetails
+);
+
+// GET /api/admin/customers
+router.get(
+    '/customers',
+    [
+        ...paginationValidator,
+        query('search')
+            .optional()
+            .trim()
+            .isLength({ max: 150 })
+            .withMessage('Search cannot exceed 150 characters')
+    ],
+    validateMiddleware,
+    adminController.getAllCustomers
+);
+
+// GET /api/admin/customers/:id/orders
+router.get(
+    '/customers/:id/orders',
+    [
+        param('id')
+            .isInt({ min: 1 })
+            .withMessage('Invalid customer ID'),
+        ...paginationValidator
+    ],
+    validateMiddleware,
+    adminController.getCustomerOrders
+);
+
+// GET /api/admin/customers/:id
+router.get(
+    '/customers/:id',
+    param('id')
+        .isInt({ min: 1 })
+        .withMessage('Invalid customer ID'),
+    validateMiddleware,
+    adminController.getCustomerDetails
 );
 
 module.exports = router;
