@@ -291,6 +291,196 @@ const countCustomerOrders = async (customerId) => {
     return result.rows[0].total;
 };
 
+// Retrieve sales overview statistics for a date range.
+const getSalesOverview = async (startDate, endDate) => {
+    const result = await pool.query(
+        `SELECT
+            COUNT(*)::int AS total_orders,
+
+            COUNT(*) FILTER (
+                WHERE status <> 'cancelled'
+            )::int AS non_cancelled_orders,
+
+            COUNT(*) FILTER (
+                WHERE status = 'delivered'
+            )::int AS delivered_orders,
+
+            COUNT(*) FILTER (
+                WHERE status = 'cancelled'
+            )::int AS cancelled_orders,
+
+            COALESCE(
+                SUM(total_amount) FILTER (
+                    WHERE status <> 'cancelled'
+                ),
+                0
+            )::numeric(14, 2) AS non_cancelled_order_value,
+
+            COALESCE(
+                SUM(total_amount) FILTER (
+                    WHERE status = 'delivered'
+                ),
+                0
+            )::numeric(14, 2) AS delivered_order_value,
+
+            COALESCE(
+                AVG(total_amount) FILTER (
+                    WHERE status <> 'cancelled'
+                ),
+                0
+            )::numeric(14, 2) AS average_order_value
+
+         FROM orders
+
+         WHERE created_at >= $1::date
+           AND created_at < ($2::date + INTERVAL '1 day')`,
+        [startDate, endDate]
+    );
+
+    return result.rows[0];
+};
+
+// Retrieve sales trends grouped by day, week or month.
+const getSalesTrend = async (startDate, endDate, groupBy) => {
+    const result = await pool.query(
+        `SELECT
+            date_trunc($3, created_at) AS period,
+
+            COUNT(*)::int AS total_orders,
+
+            COUNT(*) FILTER (
+                WHERE status <> 'cancelled'
+            )::int AS non_cancelled_orders,
+
+            COUNT(*) FILTER (
+                WHERE status = 'delivered'
+            )::int AS delivered_orders,
+
+            COALESCE(
+                SUM(total_amount) FILTER (
+                    WHERE status <> 'cancelled'
+                ),
+                0
+            )::numeric(14, 2) AS non_cancelled_order_value,
+
+            COALESCE(
+                SUM(total_amount) FILTER (
+                    WHERE status = 'delivered'
+                ),
+                0
+            )::numeric(14, 2) AS delivered_order_value
+
+         FROM orders
+
+         WHERE created_at >= $1::date
+           AND created_at < ($2::date + INTERVAL '1 day')
+
+         GROUP BY date_trunc($3, created_at)
+
+         ORDER BY period ASC`,
+        [startDate, endDate, groupBy]
+    );
+
+    return result.rows;
+};
+
+// Retrieve order analytics grouped by status.
+const getOrderStatusAnalytics = async (startDate, endDate) => {
+    const result = await pool.query(
+        `SELECT
+            status,
+            COUNT(*)::int AS total_orders,
+
+            COALESCE(
+                SUM(total_amount),
+                0
+            )::numeric(14, 2) AS total_order_value,
+
+            COALESCE(
+                AVG(total_amount),
+                0
+            )::numeric(14, 2) AS average_order_value
+
+         FROM orders
+
+         WHERE created_at >= $1::date
+           AND created_at < ($2::date + INTERVAL '1 day')
+
+         GROUP BY status
+
+         ORDER BY total_orders DESC`,
+        [startDate, endDate]
+    );
+
+    return result.rows;
+};
+
+// Retrieve best-selling products within a date range.
+const getBestSellingProducts = async (
+    startDate,
+    endDate,
+    limit = 10
+) => {
+    const result = await pool.query(
+        `SELECT
+            p.id AS product_id,
+            p.name AS product_name,
+            p.image_url,
+            SUM(oi.quantity)::int AS total_quantity_sold,
+            COUNT(DISTINCT o.id)::int AS total_orders,
+            COALESCE(
+                SUM(oi.quantity * oi.unit_price),
+                0
+            )::numeric(14, 2) AS total_order_value
+
+         FROM order_items oi
+
+         INNER JOIN orders o
+            ON o.id = oi.order_id
+
+         INNER JOIN products p
+            ON p.id = oi.product_id
+
+         WHERE o.created_at >= $1::date
+           AND o.created_at < ($2::date + INTERVAL '1 day')
+           AND o.status <> 'cancelled'
+
+         GROUP BY p.id, p.name, p.image_url
+
+         ORDER BY total_quantity_sold DESC
+
+         LIMIT $3`,
+        [startDate, endDate, limit]
+    );
+
+    return result.rows;
+};
+
+// Retrieve new customer registrations grouped by day, week or month.
+const getCustomerRegistrationTrend = async (
+    startDate,
+    endDate,
+    groupBy
+) => {
+    const result = await pool.query(
+        `SELECT
+            date_trunc($3, created_at) AS period,
+            COUNT(*)::int AS new_customers
+
+         FROM users
+
+         WHERE created_at >= $1::date
+           AND created_at < ($2::date + INTERVAL '1 day')
+
+         GROUP BY date_trunc($3, created_at)
+
+         ORDER BY period ASC`,
+        [startDate, endDate, groupBy]
+    );
+
+    return result.rows;
+};
+
 module.exports = {
     getDashboardStatistics,
     getRecentOrders,
@@ -302,5 +492,10 @@ module.exports = {
     countAllCustomers,
     findAdminCustomerById,
     getCustomerOrders,
-    countCustomerOrders
+    countCustomerOrders,
+    getSalesOverview,
+    getSalesTrend,
+    getOrderStatusAnalytics,
+    getBestSellingProducts,
+    getCustomerRegistrationTrend
 };

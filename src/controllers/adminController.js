@@ -112,11 +112,39 @@ const getCustomerOrders = async (req, res, next) => {
     }
 };
 
+// Get admin analytics reports.
+const getAnalytics = async (req, res, next) => {
+    try {
+        const {
+            startDate,
+            endDate,
+            groupBy = 'day',
+            limit = 10
+        } = req.query;
+
+        const analytics = await adminService.getAnalyticsData({
+            startDate,
+            endDate,
+            groupBy,
+            limit
+        });
+
+        res.status(200).json({
+            success: true,
+            message: 'Analytics retrieved successfully',
+            data: analytics
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
     getDashboard,
     getAllOrders,
     getOrderDetails,
     getAllCustomers,
     getCustomerDetails,
-    getCustomerOrders
+    getCustomerOrders,
+    getAnalytics
 };

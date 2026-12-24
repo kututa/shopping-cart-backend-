@@ -19,6 +19,9 @@ router.use(authenticate, requireAdmin);
 // GET /api/admin/dashboard
 router.get('/dashboard', adminController.getDashboard);
 
+// Admin analytics
+router.get('/analytics', adminController.getAnalytics);
+
 // GET /api/admin/orders
 router.get(
     '/orders',
