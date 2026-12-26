@@ -7,6 +7,7 @@ const cartRoutes = require('./cartRoutes');
 const orderRoutes = require('./orderRoutes');
 const adminRoutes = require('./adminRoutes');
 
+
 const router = express.Router();
 
 router.use('/auth', authRoutes);
