@@ -2,6 +2,7 @@ const pool = require("../config/database");
 
 const cartRepository = require("../repositories/cartRepository");
 const orderRepository = require("../repositories/orderRepository");
+const paymentRepository = require("../repositories/paymentRepository");
 
 const createError = (message, statusCode) => {
   const error = new Error(message);
@@ -146,14 +147,17 @@ const getOrderById = async (orderId, userId) => {
   };
 };
 
-// Cancel an order
+// Cancel an order safely and restore reserved stock only once.
 const cancelOrder = async (orderId, userId) => {
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    const order = await orderRepository.findOrderForUpdate(orderId, client);
+    const order = await orderRepository.findOrderForUpdate(
+      orderId,
+      client
+    );
 
     if (!order || String(order.user_id) !== String(userId)) {
       throw createError("Order not found", 404);
@@ -163,24 +167,45 @@ const cancelOrder = async (orderId, userId) => {
       throw createError("Only pending orders can be cancelled", 409);
     }
 
-    const items = await orderRepository.getItemsForCancellation(
+    // Never cancel while an M-Pesa payment attempt is unresolved.
+    const pendingPayment = await paymentRepository.findPendingPayment(
       order.id,
-      client,
+      client
     );
 
-    // Return purchased quantities to product stock
-    for (const item of items) {
-      await orderRepository.restoreProductStock(
-        item.product_id,
-        item.quantity,
-        client,
+    if (pendingPayment) {
+      throw createError(
+        "This order cannot be cancelled while payment confirmation is pending.",
+        409
+      );
+    }
+
+    // Restore stock only if this order currently holds a reservation.
+    if (order.stock_reserved) {
+      const items = await orderRepository.getItemsForCancellation(
+        order.id,
+        client
+      );
+
+      for (const item of items) {
+        await orderRepository.restoreProductStock(
+          item.product_id,
+          item.quantity,
+          client
+        );
+      }
+
+      await orderRepository.updateOrderStockReservation(
+        order.id,
+        false,
+        client
       );
     }
 
     const cancelledOrder = await orderRepository.updateOrderStatus(
       order.id,
       "cancelled",
-      client,
+      client
     );
 
     await client.query("COMMIT");
@@ -205,6 +230,16 @@ const updateStatus = async (orderId, newStatus) => {
 
     if (!order) {
       throw createError("Order not found", 404);
+    }
+
+    if (
+      newStatus === "processing" &&
+      order.payment_status !== "paid"
+    ) {
+      throw createError(
+        "This order cannot be processed because payment has not been confirmed.",
+        409,
+      );
     }
 
     const allowedTransitions = {

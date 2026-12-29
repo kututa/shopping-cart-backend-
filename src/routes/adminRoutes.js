@@ -2,6 +2,7 @@ const express = require('express');
 const { param, query } = require('express-validator');
 
 const adminController = require('../controllers/adminController');
+const paymentReconciliationController = require('../controllers/paymentReconciliationController');
 const authenticate = require('../middleware/authMiddleware');
 const requireAdmin = require('../middleware/adminMiddleware');
 const validateMiddleware = require('../middleware/validateMiddleware');
@@ -74,6 +75,12 @@ router.get(
         .withMessage('Invalid customer ID'),
     validateMiddleware,
     adminController.getCustomerDetails
+);
+
+// POST /api/admin/payments/reconcile
+router.post(
+    '/payments/reconcile',
+    paymentReconciliationController.runReconciliation
 );
 
 module.exports = router;

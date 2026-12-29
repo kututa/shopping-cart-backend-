@@ -122,7 +122,14 @@ const countOrdersByUserId = async (userId) => {
 // Find one order belonging to a specific user
 const findOrderByIdAndUserId = async (orderId, userId) => {
   const result = await pool.query(
-    `SELECT id, user_id, total_amount, status, created_at, updated_at
+    `SELECT
+        id,
+        user_id,
+        total_amount,
+        status,
+        payment_status,
+        created_at,
+        updated_at
      FROM orders
      WHERE id = $1 AND user_id = $2`,
     [orderId, userId],
@@ -177,6 +184,40 @@ const getItemsForCancellation = async (orderId, client) => {
   return result.rows;
 };
 
+// Get and lock products belonging to an order before reserving stock again.
+const getItemsForStockReservation = async (orderId, client) => {
+  const result = await client.query(
+    `SELECT
+        oi.product_id,
+        oi.quantity,
+        p.name,
+        p.stock_quantity,
+        p.is_active
+     FROM order_items oi
+     INNER JOIN products p ON p.id = oi.product_id
+     WHERE oi.order_id = $1
+     ORDER BY p.id
+     FOR UPDATE OF p`,
+    [orderId]
+  );
+
+  return result.rows;
+};
+
+// Update whether an order currently has stock reserved.
+const updateOrderStockReservation = async (orderId, reserved, client) => {
+  const result = await client.query(
+    `UPDATE orders
+     SET stock_reserved = $1,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = $2
+     RETURNING id, stock_reserved`,
+    [reserved, orderId]
+  );
+
+  return result.rows[0] || null;
+};
+
 // Restore stock when an order is cancelled
 const restoreProductStock = async (productId, quantity, client) => {
   await client.query(
@@ -215,6 +256,8 @@ module.exports = {
   findOrderItems,
   findOrderForUpdate,
   getItemsForCancellation,
+  getItemsForStockReservation,
+  updateOrderStockReservation,
   restoreProductStock,
   updateOrderStatus,
 };
